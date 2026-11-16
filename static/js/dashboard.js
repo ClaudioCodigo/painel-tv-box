@@ -791,29 +791,54 @@ const DASHBOARD = (() => {
 
     let screenshotInterval = null;
 
-    async function updateThumbBlob(img, id, now) {
+    // Cache de previews por device (sobrevive ao re-render das linhas a cada 15s)
+    // e controle de requisições em andamento (a captura via ADB leva segundos;
+    // sem isso as requisições se acumulam e esgotam as conexões do navegador).
+    const thumbCache = new Map();   // id -> blobUrl
+    const thumbInflight = new Set(); // ids com captura em andamento
+
+    function findThumbImg(id) {
+        const rows = document.getElementById('device-rows');
+        if (!rows) return null;
+        return rows.querySelector(`.row[data-id="${CSS.escape(id)}"] .thumb img`);
+    }
+
+    function showThumb(img, blobUrl) {
+        if (!img || !blobUrl) return;
+        if (img.src !== blobUrl) img.src = blobUrl;
+        img.style.display = 'block';
+        if (img.nextElementSibling) img.nextElementSibling.style.display = 'none';
+    }
+
+    async function updateThumbBlob(id) {
+        if (thumbInflight.has(id)) return;
+        thumbInflight.add(id);
         try {
-            const blobUrl = await API.fetchBlobUrl(`/devices/${encodeURIComponent(id)}/screenshot?_t=${now}`);
-            if (img._blobUrl) { URL.revokeObjectURL(img._blobUrl); }
-            img._blobUrl = blobUrl;
-            img.src = blobUrl;
-            img.style.display = 'block';
-            if (img.nextElementSibling) img.nextElementSibling.style.display = 'none';
+            const blobUrl = await API.fetchBlobUrl(`/devices/${encodeURIComponent(id)}/screenshot?_t=${Date.now()}`);
+            const old = thumbCache.get(id);
+            thumbCache.set(id, blobUrl);
+            // Busca a <img> ATUAL: a linha pode ter sido recriada durante a captura.
+            showThumb(findThumbImg(id), blobUrl);
+            if (old && old !== blobUrl) URL.revokeObjectURL(old);
         } catch (e) {
-            // Se offline ou indisponível, fallback visual permanece
+            // Se offline ou indisponível, mantém o último preview (ou o placeholder)
+        } finally {
+            thumbInflight.delete(id);
         }
     }
 
     function refreshScreenshots(force = false) {
         const rows = document.getElementById('device-rows');
         if (!rows) return;
-        const now = Date.now();
         rows.querySelectorAll('.row').forEach(row => {
             const id = row.dataset.id;
             const img = row.querySelector('.thumb img');
             if (!id || !img) return;
-            if (force || !row.classList.contains('is-bad')) {
-                updateThumbBlob(img, id, now);
+            // Reaplica imediatamente o preview em cache (linha recém-recriada)
+            if (thumbCache.has(id)) showThumb(img, thumbCache.get(id));
+            // force (re-render): só busca quem ainda não tem preview
+            if (force ? !thumbCache.has(id) : !row.classList.contains('is-bad')) {
+                updateThumbBlob(id);
             }
         });
     }
@@ -836,9 +861,9 @@ const DASHBOARD = (() => {
         if (statusInterval) { clearInterval(statusInterval); statusInterval = null; }
         if (screenshotInterval) { clearInterval(screenshotInterval); screenshotInterval = null; }
         if (ageTimer) { clearInterval(ageTimer); ageTimer = null; }
-        document.querySelectorAll('#device-rows .thumb img').forEach(img => {
-            if (img._blobUrl) { URL.revokeObjectURL(img._blobUrl); img._blobUrl = null; }
-        });
+        thumbCache.forEach(url => URL.revokeObjectURL(url));
+        thumbCache.clear();
+        thumbInflight.clear();
     }
 
     // ── Dropdown e Ações Individuais ──

@@ -21,7 +21,10 @@ class TestDataDir:
         monkeypatch.setenv("PANEL_DATA_DIR", str(tmp_path / "data"))
         assert get_data_dir() == tmp_path / "data"
 
-    def test_default_outside_repo(self):
+    def test_default_outside_repo(self, monkeypatch):
+        # conftest.py define PANEL_DATA_DIR para isolar os testes; aqui
+        # validamos o default de produção, então removemos a variável.
+        monkeypatch.delenv("PANEL_DATA_DIR", raising=False)
         data = get_data_dir()
         # Nunca deve estar dentro do repositório do projeto
         assert not data.is_relative_to(Path(__file__).resolve().parent.parent)
