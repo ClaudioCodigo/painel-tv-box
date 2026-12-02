@@ -49,3 +49,13 @@ class TestValidators:
         assert not is_safe_http_url_local("https://api.github.com")
         assert not is_safe_http_url_local("ftp://localhost")
         assert not is_safe_http_url_local("not-a-url")
+
+
+def test_csp_permite_imagens_blob():
+    """Miniaturas/screenshots são exibidas via URL.createObjectURL (blob:)."""
+    from app.main import SECURITY_HEADERS
+
+    csp = SECURITY_HEADERS["Content-Security-Policy"]
+    img_src = next(d for d in csp.split(";") if d.strip().startswith("img-src"))
+    assert "blob:" in img_src.split()
+    assert "object-src 'none'" in csp

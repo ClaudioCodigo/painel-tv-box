@@ -235,7 +235,9 @@ SECURITY_HEADERS = {
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data:; "
+        # blob: — screenshots/miniaturas são baixados com o token (fetch) e
+        # exibidos via URL.createObjectURL; sem isso o navegador bloqueia as <img>.
+        "img-src 'self' data: blob:; "
         "connect-src 'self' ws: wss:; "
         "font-src 'self'; "
         "object-src 'none'; "
