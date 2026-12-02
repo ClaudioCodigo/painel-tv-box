@@ -54,4 +54,16 @@ sleep 10
     log "diag.sh boot (boot hook)"
 }
 
+# 5. Kiosk (se configurado em kiosk.conf): abre a página no navegador — sem
+#    isso o box pararia na tela inicial depois de um reboot — e sobe o vigia
+#    de tela congelada. Roda como shell (uid 2000), como os demais.
+[ -f "$PANEL_DIR/kiosk.conf" ] && [ -f "$PANEL_DIR/kiosk_start.sh" ] && {
+    su 2000 -g 2000 -G 3003 -c "sh $PANEL_DIR/kiosk_start.sh" >> "$LOG" 2>&1
+    log "kiosk_start.sh (boot hook)"
+    [ -f "$PANEL_DIR/kiosk_watch.sh" ] && {
+        su 2000 -g 2000 -G 3003 -c "sh $PANEL_DIR/kiosk_watch.sh start" >> "$LOG" 2>&1
+        log "kiosk_watch.sh start (boot hook)"
+    }
+}
+
 exit 0
