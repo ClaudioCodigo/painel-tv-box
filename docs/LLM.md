@@ -376,7 +376,7 @@ I/O síncrono pesado roda via `asyncio.to_thread`: logs (search/tail/sources/dow
 4. ~~**I/O síncrono pesado em endpoints async**~~ — ✅ corrigido (Rodada 2): `asyncio.to_thread` em logs/backup/scrcpy/APK; `psutil.cpu_percent(interval=None)`.
 5. **Shutdown incompleto** — schedule, scrcpy, `httpx.AsyncClient` do MediaMTX não são encerrados.
 6. ~~**SSRF**~~ — ✅ corrigido (Rodada 2): wizard IP, `mediamtx.api_url` e `scrcpy rtmp_url` validados p/ rede local/privada.
-7. **DoS** — uploads limitados (APK 200MB, ZIP 50MB) ✅; WebSockets sem limite de conexões/rate-limit ainda pendente.
+7. **DoS** — uploads limitados (APK 500MB gravado em blocos no disco, ZIP 50MB) ✅; WebSockets sem limite de conexões/rate-limit ainda pendente.
 8. **19 instâncias de `ADBManager`** — conexões/estado não compartilhados; considerar singleton no `app.state`.
 9. **Config morta** — `activity_check`, `mediamtx_check`, `command_delay`, `ping.*`, `critical_alert_cooldown`, `watchdog_override` (model existe, não implementado).
 10. **Docs antigos** — `02-SPECS.md`/`ADDING_DEVICE.md`/`WATCHDOG.md`/`UPDATING.md`/`APK_INSTALL.md` divergem do código.

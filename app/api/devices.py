@@ -877,6 +877,28 @@ async def device_command(device_id: str, data: dict):
     return {"queued": True, "id": item["id"], "action": action, "eta": "~20s (próximo heartbeat)"}
 
 
+# Limite de upload de APK. Navegadores completos (Chromium/Cromite) têm 200–350 MB.
+MAX_APK_BYTES = 500 * 1024 * 1024
+
+
+def _save_upload_limited(src, dest: Path, max_bytes: int, chunk: int = 1024 * 1024) -> Optional[int]:
+    """Copia o upload para `dest` em blocos. Retorna o tamanho, ou None (e apaga) se passar do limite."""
+    total = 0
+    with open(dest, "wb") as out:
+        while True:
+            block = src.read(chunk)
+            if not block:
+                break
+            total += len(block)
+            if total > max_bytes:
+                break
+            out.write(block)
+    if total > max_bytes:
+        dest.unlink(missing_ok=True)
+        return None
+    return total
+
+
 @router.post("/{device_id}/install-apk")
 async def device_install_apk(device_id: str, file: UploadFile = FastAPIFile(...)):
     """Faz upload e instala um APK no dispositivo."""
@@ -888,38 +910,35 @@ async def device_install_apk(device_id: str, file: UploadFile = FastAPIFile(...)
     if not file.filename or not file.filename.endswith(".apk"):
         raise HTTPException(400, "Arquivo precisa ser .apk")
 
-    # Limite de upload (200 MB) — evita exaustão de memória
-    MAX_APK_BYTES = 200 * 1024 * 1024
-    content = await file.read(MAX_APK_BYTES + 1)
-    if len(content) > MAX_APK_BYTES:
-        raise HTTPException(413, "APK muito grande (máx 200 MB)")
-
     from app.managers.adb import ADBManager
 
     adb = ADBManager()
 
-    # Salva APK temporariamente no data dir (fora do repo)
+    # Salva APK temporariamente no data dir (fora do repo), copiando em blocos:
+    # navegadores (Chromium/Cromite) passam de 200 MB e não devem ir para a RAM.
     apk_dir = get_data_dir() / "apks"
     apk_dir.mkdir(parents=True, exist_ok=True)
     apk_path = apk_dir / f"{device_id}_{uuid.uuid4().hex[:8]}.apk"
 
-    # Escrita síncrona de dezenas de MB fora do event loop
-    await asyncio.to_thread(apk_path.write_bytes, content)
+    size = await asyncio.to_thread(_save_upload_limited, file.file, apk_path, MAX_APK_BYTES)
+    if size is None:
+        raise HTTPException(413, f"APK muito grande (máx {MAX_APK_BYTES // (1024 * 1024)} MB)")
 
-    # Push para o TV Box
+    # Push para o TV Box (~1 min por 100 MB numa LAN lenta, com folga)
     remote_apk = f"/data/local/tmp/panel/{apk_path.name}"
-    push_ok = await adb.push(device.ip, str(apk_path), remote_apk, port=device.adb_port, timeout=60)
+    push_timeout = 60 + size // (1024 * 1024)
+    push_ok = await adb.push(device.ip, str(apk_path), remote_apk, port=device.adb_port, timeout=push_timeout)
 
     if not push_ok:
         apk_path.unlink(missing_ok=True)
         raise HTTPException(500, "Falha ao enviar APK para o dispositivo")
 
-    # Instala via script
+    # Instala via script — APKs grandes levam minutos no dex2oat dos TV Boxes
     output, code = await adb.shell(
         device.ip,
         f"sh /data/local/tmp/panel/install_apk.sh {remote_apk}",
         port=device.adb_port,
-        timeout=120,
+        timeout=120 + 2 * (size // (1024 * 1024)),
     )
 
     # Limpa APK remoto
