@@ -549,7 +549,22 @@ async def _capture_device_screenshot(device, force: bool = False) -> Optional[Pa
             logger.warning("Screenshot: falha ao conectar ADB em %s:%s", device.ip, device.adb_port)
             return local_path if local_path.is_file() else None
 
-        # 2. Executa capture.sh ou fallback direto screencap
+        # 2. Caminho leve: screencap direto para o stdout (exec-out). Não grava
+        #    no /sdcard — gravar lá dispara o scanner de mídia do Android a cada
+        #    captura (ExifInterface + logd consumindo CPU no TV Box) — e evita
+        #    o `su` e o `pull`.
+        png = await adb.exec_out(device.ip, "screencap -p", port=device.adb_port, timeout=10)
+        if isinstance(png, (bytes, bytearray)) and png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 100:
+            tmp_local = SCREENSHOTS_DIR / f"{device.id}.tmp.png"
+            try:
+                tmp_local.write_bytes(png)
+                tmp_local.replace(local_path)
+                device.state.screenshot_path = str(local_path)
+                return local_path
+            except Exception as e:
+                logger.error("Erro ao salvar screenshot %s: %s", device.id, e)
+
+        # 3. Fallback: capture.sh (arquivo no device) + pull
         remote_path = "/sdcard/panel/screenshot.png"
         output, code = await adb.shell(
             device.ip,

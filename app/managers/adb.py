@@ -140,6 +140,36 @@ class ADBManager:
         output, code = await self._run("-s", target, "push", local, remote, timeout=timeout)
         return code == 0
 
+    async def exec_out(self, ip: str, command: str, port: int = 5555, timeout: int = 15) -> Optional[bytes]:
+        """Roda `adb exec-out <command>` e devolve o stdout binário (ou None em falha).
+
+        Ao contrário de `shell`, não decodifica nem mexe em quebras de linha —
+        serve para trazer arquivos binários (ex.: `screencap -p`) sem gravar no device.
+        """
+        target = f"{ip}:{port}"
+        await self.connect(ip, port)
+        cmd = [self.binary, "-s", target, "exec-out", command]
+        env = {**os.environ, "ADB_SERVER_PORT": str(self.server_port)} if self.server_port else None
+        proc = None
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            return stdout if proc.returncode == 0 else None
+        except asyncio.TimeoutError:
+            self.metrics["timeouts"] += 1
+            self.metrics["last_error"] = f"timeout: {' '.join(cmd)}"
+            if proc:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            return None
+        except FileNotFoundError:
+            self.metrics["last_error"] = f"adb binary not found: {self.binary}"
+            return None
+
     async def pull(self, ip: str, remote: str, local: str, port: int = 5555, timeout: int = 30) -> bool:
         """Faz adb pull de um arquivo do dispositivo para o host."""
         target = f"{ip}:{port}"

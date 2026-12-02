@@ -112,3 +112,25 @@ async def test_screenshot_auto_capture_on_get(mock_device):
             assert resp.status_code == 200
             assert resp.headers["content-type"] == "image/png"
             assert img_file.is_file()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_usa_exec_out_sem_gravar_no_device(mock_device):
+    """Caminho leve: PNG vem direto do stdout (exec-out), sem capture.sh nem pull."""
+    dev, test_dir = mock_device
+    img_file = test_dir / f"{dev.id}.png"
+    png = b"\x89PNG\r\n\x1a\n" + b"\x01" * 500
+
+    mock_adb = AsyncMock()
+    mock_adb.connect.return_value = True
+    mock_adb.exec_out.return_value = png
+
+    with patch("app.managers.adb.ADBManager", return_value=mock_adb):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.post(f"/api/devices/{dev.id}/screenshot", headers=AUTH_HEADERS)
+            assert resp.status_code == 200 and resp.json()["success"] is True
+    assert img_file.read_bytes() == png
+    assert mock_adb.exec_out.call_args.args[1] == "screencap -p"
+    mock_adb.shell.assert_not_called()
+    mock_adb.pull.assert_not_called()

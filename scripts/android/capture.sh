@@ -16,6 +16,8 @@ else
 fi
 
 mkdir -p "$BASE" 2>/dev/null
+# .nomedia: evita que o scanner de mídia processe cada captura (CPU/logd)
+[ -f "$BASE/.nomedia" ] || touch "$BASE/.nomedia" 2>/dev/null
 
 OUTPUT="${1:-$BASE/screenshot.png}"
 
