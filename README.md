@@ -139,7 +139,7 @@ O instalador aponta `PANEL_DATA_DIR` para essa pasta nos serviços; logs de stdo
 - [**Registro de implementação**](docs/10-IMPLEMENTACAO.md) — o que foi feito (redesign, Fases A–D, ADB×scrcpy) e o que falta
 - [Auditoria](docs/AUDITORIA.md) — achados e correções (Rodadas 1 e 2)
 - Specs de design: [`06-UI-REDESIGN-SPEC`](docs/06-UI-REDESIGN-SPEC.md) · [`07-UX-REMODEL-PLAN`](docs/07-UX-REMODEL-PLAN.md) · [`08-UX-CHANGE-SPEC`](docs/08-UX-CHANGE-SPEC.md) · [`09-HEARTBEAT-SPEC`](docs/09-HEARTBEAT-SPEC.md)
-- Guias: [Instalação](docs/INSTALL.md) · [Adicionar TV Box](docs/ADDING_DEVICE.md) · [Grupos](docs/GROUPS.md) · [Watchdog](docs/WATCHDOG.md) · [Player](docs/CHANGING_PLAYER.md) · [APK](docs/APK_INSTALL.md) · [Backup](docs/BACKUP.md) · [Atualizar](docs/UPDATING.md)
+- Guias: [Instalação](docs/INSTALL.md) · [Adicionar TV Box](docs/ADDING_DEVICE.md) · [Grupos](docs/GROUPS.md) · [Watchdog](docs/WATCHDOG.md) · [Player](docs/CHANGING_PLAYER.md) · [APK](docs/APK_INSTALL.md) · [WebView (opcional)](docs/WEBVIEW.md) · [Backup](docs/BACKUP.md) · [Atualizar](docs/UPDATING.md)
 
 ## 📄 Licença
 

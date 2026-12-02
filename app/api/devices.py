@@ -728,6 +728,86 @@ def _get_app():
     return app.main.app
 
 
+# ── WebView (pacote opcional) ───────────────────
+
+
+def _ws_sender():
+    hub = getattr(_get_app(), "state", None) and getattr(_get_app().state, "ws_hub", None)
+
+    async def send_event(ev: dict):
+        if hub:
+            try:
+                await hub.broadcast(ev)
+            except Exception:
+                pass
+
+    return send_event
+
+
+@router.get("/{device_id}/webview")
+async def device_webview_status(device_id: str):
+    """Versão atual do WebView do sistema e estado do módulo opcional."""
+    config = _get_config()
+    device = config.get_device(device_id)
+    if not device:
+        raise HTTPException(404, "Dispositivo não encontrado")
+
+    from app.managers.adb import ADBManager
+    from app.services.webview_update import WebViewUpdater
+
+    return await WebViewUpdater(adb_manager=ADBManager()).status(device)
+
+
+@router.post("/{device_id}/webview/update")
+async def device_webview_update(device_id: str, reboot: bool = True):
+    """Pacote opcional: troca o WebView do sistema pelo do LineageOS (módulo Magisk).
+
+    Roda em background (download ~100 MB + reboot). Retorna 202 com o job id;
+    progresso via WebSocket (type=webview). Requer root + Magisk no TV Box.
+    """
+    config = _get_config()
+    device = config.get_device(device_id)
+    if not device:
+        raise HTTPException(404, "Dispositivo não encontrado")
+
+    import asyncio
+
+    from app.managers.adb import ADBManager
+    from app.services.webview_update import WebViewUpdater
+
+    send_event = _ws_sender()
+    updater = WebViewUpdater(adb_manager=ADBManager(), send_event=send_event)
+    job_id = f"webview-{device_id}-{uuid.uuid4().hex[:8]}"
+
+    async def _run():
+        result = await updater.install(device, reboot=reboot)
+        await send_event({
+            "type": "webview",
+            "device_id": device_id,
+            "step": "finished",
+            "message": "Concluído" if result.get("success") else (result.get("error") or "Falhou"),
+            "result": result,
+            "timestamp": datetime.now().isoformat(),
+        })
+
+    asyncio.create_task(_run())
+    return {"accepted": True, "job": job_id, "device_id": device_id, "reboot": reboot}
+
+
+@router.post("/{device_id}/webview/remove")
+async def device_webview_remove(device_id: str, reboot: bool = True):
+    """Remove o módulo do WebView (volta ao WebView original de fábrica)."""
+    config = _get_config()
+    device = config.get_device(device_id)
+    if not device:
+        raise HTTPException(404, "Dispositivo não encontrado")
+
+    from app.managers.adb import ADBManager
+    from app.services.webview_update import WebViewUpdater
+
+    return await WebViewUpdater(adb_manager=ADBManager()).remove(device, reboot=reboot)
+
+
 # ── APK Install ─────────────────────────────────
 
 

@@ -120,6 +120,9 @@ const DEVICE_PAGE = (() => {
                         <button class="btn btn-secondary btn-sm" onclick="DEVICE_PAGE.provisionScripts()" title="Provisiona e atualiza scripts internos no Android">
                             ${UI.icon('upload')} Provisionar Scripts
                         </button>
+                        <button class="btn btn-secondary btn-sm" onclick="DEVICE_PAGE.updateWebView()" title="Opcional: troca o WebView de fábrica pelo Chromium WebView do LineageOS (requer Magisk)">
+                            ${UI.icon('refresh')} Atualizar WebView
+                        </button>
                         <button class="btn btn-danger btn-sm" onclick="DEVICE_PAGE.deleteDevice()" title="Remove permanentemente o dispositivo">
                             ${UI.icon('trash')} Excluir
                         </button>
@@ -478,6 +481,24 @@ const DEVICE_PAGE = (() => {
             if (ev.type === 'health' || ev.type === 'alert' || ev.type === 'magisk') {
                 refreshStatus();
             }
+            if (ev.type === 'webview') {
+                if (ev.step === 'finished') {
+                    const r = ev.result || {};
+                    UI.createToast(
+                        r.success
+                            ? (r.rebooted ? `WebView atualizado: ${r.before || '?'} → ${r.after || '?'}` : 'Módulo do WebView instalado — reinicie o TV Box para ativar')
+                            : `WebView: ${r.error || 'falhou'}`,
+                        r.success ? 'success' : 'error'
+                    );
+                    const btn = document.querySelector('[onclick*="updateWebView"]');
+                    if (btn) btn.disabled = false;
+                    refreshStatus();
+                } else if (ev.step === 'error') {
+                    // a mensagem final chega no step "finished"
+                } else if (ev.message) {
+                    UI.createToast(`WebView: ${ev.message}`, 'info');
+                }
+            }
         };
         WS.on('all', wsHandler);
     }
@@ -653,6 +674,41 @@ const DEVICE_PAGE = (() => {
         if (btn) btn.disabled = false;
     }
 
+    async function updateWebView() {
+        let current = '';
+        try {
+            const st = await API.get(`/devices/${encodeURIComponent(deviceId)}/webview`);
+            if (st.success) {
+                current = `<p>WebView atual: <strong>${UI.escapeHtml(st.version || '?')}</strong>`
+                    + (st.module_installed ? ' (módulo do LineageOS já instalado — será atualizado)' : ' (de fábrica)')
+                    + `.</p>`;
+            }
+        } catch (e) { /* segue sem a versão atual */ }
+        UI.showModal(
+            'Atualizar WebView (opcional)',
+            `${current}
+             <p>Troca o WebView de fábrica pelo <strong>Chromium WebView do LineageOS</strong> (versão mais recente),
+             como módulo Magisk — sem alterar a partição do sistema e reversível.</p>
+             <ul>
+               <li>Requer <strong>root + Magisk</strong> e Android 10+.</li>
+               <li>Instala o protetor de bootloop, se ainda não houver, preservando os scripts do painel.</li>
+               <li>O servidor baixa ~100 MB do LineageOS (uma vez; depois fica em cache).</li>
+               <li>O TV Box será <strong>reiniciado</strong>. Leva alguns minutos; o progresso aparece aqui.</li>
+             </ul>`,
+            async () => {
+                const btn = document.querySelector('[onclick*="updateWebView"]');
+                if (btn) btn.disabled = true;
+                try {
+                    await API.post(`/devices/${encodeURIComponent(deviceId)}/webview/update`);
+                    UI.createToast('Atualização do WebView iniciada…', 'info');
+                } catch (e) {
+                    UI.createToast(`Erro: ${e.message}`, 'error');
+                    if (btn) btn.disabled = false;
+                }
+            }
+        );
+    }
+
     async function deleteDevice() {
         UI.showModal(
             `Remover ${deviceId}`,
@@ -820,6 +876,7 @@ const DEVICE_PAGE = (() => {
         reloadKiosk,
         rebootDevice,
         provisionScripts,
+        updateWebView,
         deleteDevice,
         action,
         saveWebConfig,
