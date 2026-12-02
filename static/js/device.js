@@ -123,6 +123,9 @@ const DEVICE_PAGE = (() => {
                         <button class="btn btn-secondary btn-sm" onclick="DEVICE_PAGE.updateWebView()" title="Opcional: troca o WebView de fábrica pelo Chromium WebView do LineageOS (requer Magisk)">
                             ${UI.icon('refresh')} Atualizar WebView
                         </button>
+                        <button class="btn btn-secondary btn-sm" onclick="DEVICE_PAGE.installKioskApps()" title="Opcional: instala o navegador Cromite e um launcher leve no lugar do de fábrica">
+                            ${UI.icon('download')} Instalar Cromite + Launcher
+                        </button>
                         <button class="btn btn-danger btn-sm" onclick="DEVICE_PAGE.deleteDevice()" title="Remove permanentemente o dispositivo">
                             ${UI.icon('trash')} Excluir
                         </button>
@@ -176,11 +179,18 @@ const DEVICE_PAGE = (() => {
                                     </div>
                                 </div>
 
+                                <div class="form-group" style="margin-bottom:var(--space-3)">
+                                    <label class="form-label text-xs font-semibold" for="d-fs-tap">Toque de tela cheia (x y) — opcional</label>
+                                    <input type="text" id="d-fs-tap" class="form-input" placeholder="ex.: 1226 665 (botão de tela cheia da página)" value="${UI.escapeHtml(device.kiosk_fs_tap || '')}" />
+                                    <small class="text-muted text-xs">Chrome/Cromite: após abrir a página o painel toca nesse ponto para entrar em tela cheia. Aplicado ao Provisionar Scripts.</small>
+                                </div>
+
                                 <div class="kiosk-config-grid">
                                     <div class="form-group" style="margin-bottom:0">
                                         <label class="form-label text-xs font-semibold" for="d-player-select">Player / Navegador</label>
                                         <select id="d-player-select" class="form-select">
                                             <option value="freekiosk" ${(!device.web_browser || device.web_browser === 'freekiosk') && device.mode !== 'stream' ? 'selected' : ''}>Free Kiosk Browser (Recomendado)</option>
+                                            <option value="cromite" ${device.web_browser === 'cromite' && device.mode !== 'stream' ? 'selected' : ''}>Cromite (instale pelo botão acima)</option>
                                             <option value="chrome" ${device.web_browser === 'chrome' && device.mode !== 'stream' ? 'selected' : ''}>Google Chrome</option>
                                             <option value="browser" ${device.web_browser === 'browser' && device.mode !== 'stream' ? 'selected' : ''}>Navegador Padrão</option>
                                             <option value="vlc" ${device.player === 'vlc' || device.mode === 'stream' ? 'selected' : ''}>VLC Player (Stream RTSP)</option>
@@ -499,6 +509,23 @@ const DEVICE_PAGE = (() => {
                     UI.createToast(`WebView: ${ev.message}`, 'info');
                 }
             }
+            if (ev.type === 'kiosk_apps') {
+                if (ev.step === 'finished') {
+                    const r = ev.result || {};
+                    UI.createToast(
+                        r.success
+                            ? `Cromite ${r.cromite || ''} e launcher ${r.launcher || ''} prontos`
+                              + (r.stock_launcher_disabled ? ` — launcher de fábrica desativado` : '')
+                            : `Cromite + Launcher: ${r.error || 'falhou'}`,
+                        r.success ? 'success' : 'error'
+                    );
+                    const btn = document.querySelector('[onclick*="installKioskApps"]');
+                    if (btn) btn.disabled = false;
+                    refreshStatus();
+                } else if (ev.step !== 'error' && ev.message) {
+                    UI.createToast(`Cromite + Launcher: ${ev.message}`, 'info');
+                }
+            }
         };
         WS.on('all', wsHandler);
     }
@@ -573,11 +600,17 @@ const DEVICE_PAGE = (() => {
         const selected = playerSelect ? playerSelect.value : 'freekiosk';
 
         const isStream = (selected === 'vlc' || selected === 'mpv');
+        const fsTap = (document.getElementById('d-fs-tap')?.value || '').trim().replace(/\s+/g, ' ');
+        if (fsTap && !/^\d{1,4} \d{1,4}$/.test(fsTap)) {
+            UI.createToast('Toque de tela cheia: use "x y" (ex.: 1226 665) ou deixe vazio', 'error');
+            return;
+        }
         const payload = {
             target_url: target_url,
             mode: isStream ? 'stream' : 'web',
             web_browser: isStream ? 'chrome' : selected,
-            player: isStream ? selected : 'vlc'
+            player: isStream ? selected : 'vlc',
+            kiosk_fs_tap: fsTap
         };
 
         try {
@@ -701,6 +734,32 @@ const DEVICE_PAGE = (() => {
                 try {
                     await API.post(`/devices/${encodeURIComponent(deviceId)}/webview/update`);
                     UI.createToast('Atualização do WebView iniciada…', 'info');
+                } catch (e) {
+                    UI.createToast(`Erro: ${e.message}`, 'error');
+                    if (btn) btn.disabled = false;
+                }
+            }
+        );
+    }
+
+    function installKioskApps() {
+        UI.showModal(
+            'Instalar Cromite + Launcher (opcional)',
+            `<p>Instala o navegador <strong>Cromite</strong> e o <strong>launcher leve</strong> (wiiguy) como tela inicial,
+             no lugar do launcher de fábrica.</p>
+             <ul>
+               <li>Versões fixadas, baixadas do GitHub dos projetos com SHA-256 conferido
+                   (o Cromite tem ~230 MB; o servidor baixa uma vez e guarda em cache).</li>
+               <li>O launcher fica sem atualização automática e sem permissão para instalar apps.</li>
+               <li>O launcher de fábrica é desativado se for app do sistema (reversível com <code>pm enable</code>).</li>
+               <li>Com o navegador do kiosk em <strong>Cromite</strong>, a página e o vigia de tela congelada já são configurados.</li>
+             </ul>`,
+            async () => {
+                const btn = document.querySelector('[onclick*="installKioskApps"]');
+                if (btn) btn.disabled = true;
+                try {
+                    await API.post(`/devices/${encodeURIComponent(deviceId)}/kiosk-apps/install`);
+                    UI.createToast('Instalação do Cromite + Launcher iniciada…', 'info');
                 } catch (e) {
                     UI.createToast(`Erro: ${e.message}`, 'error');
                     if (btn) btn.disabled = false;
@@ -877,6 +936,7 @@ const DEVICE_PAGE = (() => {
         rebootDevice,
         provisionScripts,
         updateWebView,
+        installKioskApps,
         deleteDevice,
         action,
         saveWebConfig,

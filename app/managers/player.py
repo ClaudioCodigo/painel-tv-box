@@ -26,6 +26,12 @@ BROWSERS = {
         "force_stop": "com.android.chrome",
         "label": "Google Chrome",
     },
+    "cromite": {
+        "package": "org.cromite.cromite",
+        "activity": "com.google.android.apps.chrome.Main",
+        "force_stop": "org.cromite.cromite",
+        "label": "Cromite",
+    },
     "browser": {
         "package": "com.android.browser",
         "activity": "com.android.browser.BrowserActivity",
@@ -121,7 +127,7 @@ class PlayerManager:
                 f"am start -n {_q(pkg)}/{_q(act)} "
                 f"--es url {_q(url)} -a android.intent.action.VIEW -d {_q(url)} --activity-clear-task"
             )
-        if device.web_browser == "chrome" or pkg == "com.android.chrome":
+        if device.web_browser in ("chrome", "cromite") or pkg in ("com.android.chrome", "org.cromite.cromite"):
             # Modo imersivo via policy_control (esconde barra de status e navegação).
             # NÃO usar --start-fullscreen: `am start` só aceita opções do próprio
             # ActivityManager e aborta com "Unknown option: --start-fullscreen".

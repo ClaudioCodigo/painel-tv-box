@@ -2,6 +2,8 @@
 
 import logging
 import os
+import re
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -30,9 +32,47 @@ MANIFEST = [
     "99-adb-insecure.sh",  # bypass permanente de chave RSA via Magisk (docs/12)
     "setup_adb_insecure.sh",  # instalador/ativador imediato do ADB inseguro
     "fix_eth_boot.sh",  # autocura de Ethernet e unbind/bind no boot (Allwinner)
+    "kiosk_start.sh",  # abre a página do kiosk (boot e recuperação)
+    "kiosk_watch.sh",  # vigia de tela congelada (refresh / reabre o navegador)
 ]
 
 HEARTBEAT_INTERVAL = 20  # s entre batidas
+
+# Navegadores aceitos no kiosk.conf (Chromium-based: refresh por KEYCODE_REFRESH).
+KIOSK_BROWSERS = ("chrome", "cromite")
+_TAP_RE = re.compile(r"^\d{1,4} \d{1,4}$")
+
+
+def _sq(value: str) -> str:
+    """Aspas simples seguras para sh (o kiosk.conf é carregado com `.`)."""
+    return "'" + str(value).replace("'", "'\\''") + "'"
+
+
+def kiosk_conf(device: DeviceConfig, panel_url: str = "") -> Optional[str]:
+    """Conteúdo do kiosk.conf do device, ou None se ele não for kiosk web.
+
+    Só Chrome/Cromite: o vigia recupera a página com KEYCODE_REFRESH.
+    """
+    from app.managers.player import BROWSERS, PlayerManager
+
+    if getattr(device, "mode", "stream") != "web" or device.web_browser not in KIOSK_BROWSERS:
+        return None
+    browser = BROWSERS[device.web_browser]
+    url = PlayerManager()._resolve_target_url(device, panel_url) if panel_url else (device.target_url or "").strip()
+    if not url:
+        return None
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+    lines = [
+        f"KIOSK_PKG={_sq(browser['package'])}",
+        f"KIOSK_ACTIVITY={_sq(browser['activity'])}",
+        f"KIOSK_URL={_sq(url)}",
+    ]
+    tap = (getattr(device, "kiosk_fs_tap", "") or "").strip()
+    if tap and _TAP_RE.match(tap):
+        lines += [f"KIOSK_FS_TAP={_sq(tap)}", "KIOSK_FS_DELAY=25"]
+    lines += ["WATCH_INTERVAL=60", "WATCH_STRIKES=3"]
+    return "\n".join(lines) + "\n"
 
 
 class ProvisionService:
@@ -113,6 +153,16 @@ class ProvisionService:
                     os.unlink(tmp_path)
         except Exception as e:
             errors.append(f"heartbeat: {e}")
+
+        # 3b'. Kiosk: kiosk.conf (navegador + URL) e vigia de tela congelada
+        try:
+            k = await self.apply_kiosk(device)
+            if k.get("configured"):
+                results.append("kiosk.conf")
+            elif k.get("error"):
+                errors.append(f"kiosk: {k['error']}")
+        except Exception as e:
+            errors.append(f"kiosk: {e}")
 
         # 3c. Boot hook (item 4 do HANDOFF): religa heartbeat+netwatch no boot
         #     do box, sem depender do painel. Prefere Magisk (service.d — não
@@ -203,6 +253,46 @@ class ProvisionService:
             "errors": errors,
             "remote_ls": output.strip(),
         }
+
+    async def apply_kiosk(self, device: DeviceConfig) -> dict:
+        """Grava o kiosk.conf do device e (re)inicia o vigia.
+
+        Device fora do modo kiosk (stream, ou navegador sem suporte): remove o
+        kiosk.conf e para o vigia — o boot_hook então não abre nada.
+        """
+        if not self.adb:
+            return {"configured": False, "error": "ADBManager não configurado"}
+        ip, port = device.ip, device.adb_port
+        conf = kiosk_conf(device, self._panel_url())
+        if not conf:
+            await self.adb.shell(
+                ip, f"sh {REMOTE_DIR}/kiosk_watch.sh stop 2>/dev/null; rm -f {REMOTE_DIR}/kiosk.conf",
+                port=port, timeout=15,
+            )
+            return {"configured": False}
+        # Binário: \n → \r\n no Windows quebraria o `.` do sh no device.
+        with tempfile.NamedTemporaryFile(suffix=".conf", delete=False) as tmp:
+            tmp.write(conf.encode("utf-8"))
+            tmp_path = tmp.name
+        try:
+            if not await self.adb.push(ip, tmp_path, f"{REMOTE_DIR}/kiosk.conf", port=port):
+                return {"configured": False, "error": "push kiosk.conf falhou"}
+        finally:
+            os.unlink(tmp_path)
+        # restart: pega a versão nova do script (o loop relê o conf sozinho)
+        out, _ = await self.adb.shell(ip, f"sh {REMOTE_DIR}/kiosk_watch.sh restart", port=port, timeout=15)
+        return {"configured": True, "watch": (out or "").strip().splitlines()[-1:] or [""]}
+
+    def _panel_url(self) -> str:
+        try:
+            import app.main
+
+            cfg = app.main.config
+            host_ip = cfg.system.host.ip or ""
+            port = cfg.system.server.port or 8080
+            return f"http://{host_ip}:{port}" if host_ip else ""
+        except Exception:
+            return ""
 
     def _heartbeat_conf(self, device: DeviceConfig) -> Optional[str]:
         """Gera conteúdo do heartbeat.conf ou None se config indisponível.

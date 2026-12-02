@@ -327,7 +327,7 @@ const DEVICES = (() => {
                 label: 'App / Kiosk',
                 render: (_, d) => {
                     const isWeb = (d.mode || 'web') === 'web';
-                    const browserLabel = d.web_browser === 'chrome' ? 'Chrome' : (d.web_browser === 'browser' ? 'Browser Padrão' : 'Free Kiosk Browser');
+                    const browserLabel = d.web_browser === 'chrome' ? 'Chrome' : (d.web_browser === 'cromite' ? 'Cromite' : (d.web_browser === 'browser' ? 'Browser Padrão' : 'Free Kiosk Browser'));
                     const appLabel = isWeb ? browserLabel : (d.player?.toUpperCase() || 'VLC');
                     const displayUrl = d.target_url || d.state?.kiosk_url || '';
                     return `
@@ -691,6 +691,7 @@ const DEVICES = (() => {
                 <div class="form-group"><label class="form-label">App / Navegador Kiosk</label>
                     <select id="d-browser" class="form-input">
                         <option value="freekiosk">Free Kiosk Browser (Recomendado)</option>
+                        <option value="cromite">Cromite</option>
                         <option value="chrome">Google Chrome</option>
                         <option value="browser">Browser Padrão</option>
                     </select>

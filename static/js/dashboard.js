@@ -375,7 +375,7 @@ const DASHBOARD = (() => {
         const reason = d.state?.reason || '';
         const groupName = groupNames[d.group] || d.group || '';
         const appLabel = d.mode === 'web'
-            ? (d.web_browser === 'chrome' ? 'Chrome' : (d.web_browser === 'browser' ? 'Browser' : 'Free Kiosk'))
+            ? (d.web_browser === 'chrome' ? 'Chrome' : (d.web_browser === 'cromite' ? 'Cromite' : (d.web_browser === 'browser' ? 'Browser' : 'Free Kiosk')))
             : (d.player?.toUpperCase() || 'VLC');
 
         const wdCount = d.state?.reboot_count ? `${d.state.reboot_count} hoje` : (recoveryLog[d.id] ? 'recuperado' : 'ok');
@@ -935,6 +935,7 @@ const DASHBOARD = (() => {
                 <label class="form-label" for="cfg-browser">Navegador / App Kiosk:</label>
                 <select id="cfg-browser" class="form-input">
                     <option value="freekiosk" ${currentBrowser === 'freekiosk' ? 'selected' : ''}>Free Kiosk Browser (Recomendado)</option>
+                    <option value="cromite" ${currentBrowser === 'cromite' ? 'selected' : ''}>Cromite</option>
                     <option value="chrome" ${currentBrowser === 'chrome' ? 'selected' : ''}>Google Chrome</option>
                     <option value="browser" ${currentBrowser === 'browser' ? 'selected' : ''}>Browser Padrão</option>
                 </select>

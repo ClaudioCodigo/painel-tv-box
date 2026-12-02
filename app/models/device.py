@@ -49,7 +49,10 @@ class DeviceConfig(BaseModel):
     player: str = "vlc"
     mode: str = "stream"  # "web" | "stream"
     target_url: str = ""  # URL exibida quando mode="web"
-    web_browser: str = "chrome"  # "freekiosk" | "chrome" | "browser"
+    web_browser: str = "chrome"  # "freekiosk" | "chrome" | "cromite" | "browser"
+    # Toque "x y" no botão de tela cheia da página, após carregar (kiosk_start.sh).
+    # Tela cheia via JS exige gesto do usuário; vazio = não toca.
+    kiosk_fs_tap: str = ""
     root: bool = False
     recovery_enabled: bool = True  # watchdog reabre stream em degraded/offline
     capabilities: DeviceCapabilities = Field(default_factory=DeviceCapabilities)

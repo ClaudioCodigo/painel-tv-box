@@ -809,6 +809,48 @@ async def device_webview_update(device_id: str, reboot: bool = True):
     return {"accepted": True, "job": job_id, "device_id": device_id, "reboot": reboot}
 
 
+@router.post("/{device_id}/kiosk-apps/install")
+async def device_kiosk_apps_install(device_id: str, disable_stock_launcher: bool = True):
+    """Pacote opcional: instala Cromite + launcher leve e define a tela inicial.
+
+    Roda em background (download do Cromite ~230 MB na 1ª vez). Retorna 202;
+    progresso via WebSocket (type=kiosk_apps). Se o device usa web_browser
+    "cromite", também grava o kiosk.conf e religa o vigia de tela congelada.
+    """
+    config = _get_config()
+    device = config.get_device(device_id)
+    if not device:
+        raise HTTPException(404, "Dispositivo não encontrado")
+
+    import asyncio
+
+    from app.managers.adb import ADBManager
+    from app.services.kiosk_apps import KioskAppsInstaller
+    from app.services.provision import ProvisionService
+
+    adb = ADBManager()
+    send_event = _ws_sender()
+    installer = KioskAppsInstaller(
+        adb_manager=adb, send_event=send_event,
+        apply_kiosk=ProvisionService(adb_manager=adb).apply_kiosk,
+    )
+    job_id = f"kiosk-apps-{device_id}-{uuid.uuid4().hex[:8]}"
+
+    async def _run():
+        result = await installer.install(device, disable_stock_launcher=disable_stock_launcher)
+        await send_event({
+            "type": "kiosk_apps",
+            "device_id": device_id,
+            "step": "finished",
+            "message": "Concluído" if result.get("success") else (result.get("error") or "Falhou"),
+            "result": result,
+            "timestamp": datetime.now().isoformat(),
+        })
+
+    asyncio.create_task(_run())
+    return {"accepted": True, "job": job_id, "device_id": device_id}
+
+
 @router.post("/{device_id}/webview/remove")
 async def device_webview_remove(device_id: str, reboot: bool = True):
     """Remove o módulo do WebView (volta ao WebView original de fábrica)."""
