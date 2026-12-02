@@ -783,6 +783,36 @@ const UI = (() => {
         return btn;
     }
 
+    /**
+     * Abre um .dropdown-menu dentro de listas/tabelas:
+     * - marca a linha (.stagger-item) com .menu-open para ela ficar por cima
+     *   das linhas seguintes (fallback de :has());
+     * - abre para cima (.drop-up) se não couber até a borda do contêiner com
+     *   rolagem/corte (ou da janela).
+     */
+    function openDropdown(menu) {
+        if (!menu) return;
+        menu.classList.remove('drop-up');
+        menu.classList.add('open');
+        const row = menu.closest('.stagger-item');
+        if (row) row.classList.add('menu-open');
+
+        let clip = menu.parentElement;
+        while (clip && clip !== document.body) {
+            const ov = getComputedStyle(clip).overflowY;
+            if (ov !== 'visible') break;
+            clip = clip.parentElement;
+        }
+        const limit = (clip && clip !== document.body)
+            ? Math.min(clip.getBoundingClientRect().bottom, window.innerHeight)
+            : window.innerHeight;
+        const rect = menu.getBoundingClientRect();
+        if (rect.bottom > limit - 4) {
+            const anchorTop = menu.parentElement.getBoundingClientRect().top;
+            if (anchorTop - rect.height > 4) menu.classList.add('drop-up');
+        }
+    }
+
     return {
         createStatCard, createCard, createToast, showModal, hideModal,
         createBadge, statusClass, statusIcon, setPageTitle,
@@ -790,7 +820,7 @@ const UI = (() => {
         stateView, bindStateRetry, toolbarCounters, groupChip,
         statusBar, confirmStopScrcpy, launchScrcpy, launchScrcpyHost,
         pageToolbar, dataTable, stateBadge, toggleRowDetail, toggleSelectAll, getSelectedRows,
-        btnLoading
+        btnLoading, openDropdown
     };
 })();
 

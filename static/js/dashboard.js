@@ -869,12 +869,15 @@ const DASHBOARD = (() => {
     // ── Dropdown e Ações Individuais ──
     function toggleMenu(event, deviceId) {
         event.stopPropagation();
-        document.querySelectorAll('.dropdown-menu.open').forEach(m => m.classList.remove('open'));
         const menu = document.getElementById(`menu-${deviceId}`);
-        if (menu) menu.classList.toggle('open');
+        const wasOpen = menu && menu.classList.contains('open');
+        document.querySelectorAll('.dropdown-menu.open').forEach(m => m.classList.remove('open'));
+        document.querySelectorAll('.menu-open').forEach(r => r.classList.remove('menu-open'));
+        if (menu && !wasOpen) UI.openDropdown(menu);
         const close = (e) => {
             if (!e.target.closest('.dropdown-wrap')) {
                 document.querySelectorAll('.dropdown-menu.open').forEach(m => m.classList.remove('open'));
+                document.querySelectorAll('.menu-open').forEach(r => r.classList.remove('menu-open'));
                 document.removeEventListener('click', close);
             }
         };

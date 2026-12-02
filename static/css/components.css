@@ -699,6 +699,18 @@ tbody tr:last-child td { border-bottom: none; }
     animation: dropdown-in var(--dur-fast) var(--ease-out);
 }
 .dropdown-menu.open { display: block; }
+/* Abre para cima quando não cabe embaixo (ex.: últimas linhas de uma tabela
+   com overflow, que cortaria o menu). */
+.dropdown-menu.drop-up { top: auto; bottom: 100%; }
+
+/* Linhas com animação de entrada (.stagger-item, fill-mode forwards) viram
+   camadas próprias: as linhas seguintes seriam desenhadas POR CIMA do menu
+   aberto, mesmo com z-index 100. Sobe a linha que contém o menu aberto. */
+.stagger-item:has(.dropdown-menu.open),
+.stagger-item.menu-open {
+    position: relative;
+    z-index: 50;
+}
 
 .dropdown-item {
     display: flex;

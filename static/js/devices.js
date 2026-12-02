@@ -67,6 +67,7 @@ const DEVICES = (() => {
             boundDocClickHandler = (e) => {
                 if (!e.target.closest('.dropdown-wrap') && !e.target.closest('.actions-cell')) {
                     document.querySelectorAll('.devices-page .dropdown-menu.open').forEach(m => m.classList.remove('open'));
+                    document.querySelectorAll('.devices-page .menu-open').forEach(r => r.classList.remove('menu-open'));
                 }
             };
             document.addEventListener('click', boundDocClickHandler);
@@ -564,7 +565,10 @@ const DEVICES = (() => {
         if (!menu) return;
         const isOpen = menu.classList.contains('open');
         document.querySelectorAll('.devices-page .dropdown-menu.open').forEach(m => m.classList.remove('open'));
-        if (!isOpen) menu.classList.add('open');
+        document.querySelectorAll('.devices-page .menu-open').forEach(r => r.classList.remove('menu-open'));
+        if (!isOpen) {
+            UI.openDropdown(menu);
+        }
     }
 
     function openScrcpy(deviceId) {
